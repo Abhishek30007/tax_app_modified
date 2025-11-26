@@ -1,0 +1,98 @@
+// server.js
+// Node/Express backend that saves posted data to MongoDB using Mongoose.
+// Save as server.js and run: npm init -y && npm install express mongoose cors
+// Start with: node server.js
+const express = require('express');
+const mongoose = require('mongoose');
+const cors = require('cors');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// Replace with your MongoDB connection string or set MONGODB_URI env var
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/demo_db';
+
+mongoose.connect(MONGODB_URI, {
+    useNewUrlParser: true,
+    useUnifiedTopology: true
+}).then(() => {
+    console.log('Connected to MongoDB');
+}).catch(err => {
+    console.error('MongoDB connection error:', err);
+    process.exit(1);
+});
+
+// Example schema and model
+const ItemSchema = new mongoose.Schema({
+    name: { type: String, required: true },
+    value: { type: String },
+    createdAt: { type: Date, default: Date.now }
+});
+
+const Item = mongoose.model('Item', ItemSchema);
+
+// POST endpoint to receive data from React and save to MongoDB
+app.post('/api/items', async (req, res) => {
+    try {
+        const { name, value } = req.body;
+        if (!name) return res.status(400).json({ error: 'name is required' });
+
+        const item = new Item({ name, value });
+        await item.save();
+        res.status(201).json({ message: 'Saved', item });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Server error' });
+    }
+});
+
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => console.log(`Server listening on port ${PORT}`));
+
+/* -----------------------------------------------------------
+     React component: SendToMongo.jsx
+     Save as src/SendToMongo.jsx in a create-react-app project and use it in App.jsx.
+     It posts user-entered data to the server above.
+     ----------------------------------------------------------- */
+
+
+import React, { useState } from 'react';
+
+export default function SendToMongo() {
+    const [name, setName] = useState('');
+    const [value, setValue] = useState('');
+    const [status, setStatus] = useState('');
+
+    async function handleSubmit(e) {
+        e.preventDefault();
+        setStatus('Sending...');
+        try {
+            const res = await fetch('http://localhost:5000/api/items', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, value })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Request failed');
+            setStatus('Saved: ' + data.item._id);
+            setName('');
+            setValue('');
+        } catch (err) {
+            setStatus('Error: ' + err.message);
+        }
+    }
+
+    return (
+        <form onSubmit={handleSubmit}>
+            <div>
+                <label>Name: <input value={name} onChange={e => setName(e.target.value)} required /></label>
+            </div>
+            <div>
+                <label>Value: <input value={value} onChange={e => setValue(e.target.value)} /></label>
+            </div>
+            <button type="submit">Send to MongoDB</button>
+            <div>{status}</div>
+        </form>
+    );
+}
